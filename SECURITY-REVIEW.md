@@ -27,3 +27,6 @@ Remaining manual matrix after approval: address bar/bookmark/internal/external l
 - 42 tests pass. Final bounded review of the queue change passed; no installation.
 
 Final review turn: `01a16286-341f-7ee3-b388-8013a626becc`. Reviewer independently checked renewal-first, redirect-first and redirect-failure orderings; all passed. Manual Chrome acceptance remains required.
+
+## Post-review installation
+On 2026-10-22 the user explicitly approved installation and testing. Version 1.1.0 is now loaded in Chrome; core schedule/quota smoke tests passed and test data was reset. See CHROME-ACCEPTANCE.md for exact scope and remaining extended tests. Earlier no-installation statements describe the review stage.
