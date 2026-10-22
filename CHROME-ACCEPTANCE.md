@@ -21,4 +21,16 @@ All browser operations used Computer Use. DevTools Console rejected pasting; tha
 
 The exhaustion test accelerated the starting balance; it was not an uninterrupted 30-minute endurance run. It exercised the installed extension's real accounting and enforcement across the final five seconds.
 
-Not exercised here: full browser restart, real sleep/wake or frozen renderer, actual midnight/19:00 wall-clock transition, live embedded media/PiP, every short-link and external-link entry. These remain extended acceptance items. No runtime source changes were needed during this smoke test. Automated suite remains 42 passing tests; Astra final bounded review was already complete.
+Not exercised here: real sleep/wake or frozen renderer, actual midnight/19:00 wall-clock transition, live embedded media/PiP, every short-link and external-link entry. These remain extended acceptance items. No runtime source changes were needed during this smoke test. Automated suite remains 42 passing tests; Astra final bounded review was already complete.
+
+## Full Chrome restart follow-up — 2026-10-22
+
+Two complete Quit Google Chrome → relaunch cycles were performed through Computer Use. In each cycle the app inventory confirmed Chrome was no longer running before relaunch; the same Luke profile and original tabs were restored.
+
+| Check | Observed result |
+|---|---|
+| Exhausted quota survives restart | Seeded today's used=1,800,000ms and until=0 with schedule 12:00–19:00. After full restart settings still showed zero remaining and the same schedule. A fresh YouTube navigation redirected to the rest page explicitly saying today's 30 minutes were used. |
+| Closed schedule survives restart | Seeded used=0, until=0 and temporary schedule 00:00–00:01. After full restart settings retained that schedule and 30 minutes remaining. A fresh WeRead navigation redirected to the rest page displaying the closed interval, independently of quota exhaustion. |
+| Final cleanup | Closed the test target tab. Saved 12:00–19:00 through the settings controls; UI confirmed saved/applied, access allowed and 30 minutes remaining. No target pages remained running; original tabs were preserved. |
+
+Real sleep/wake was explicitly deferred by the user. These checks do not establish sleep/wake behavior, an actual time-boundary crossing during downtime, or full 30-minute endurance. No implementation changes were needed.
