@@ -1,0 +1,3 @@
+# Evening Site Blocker
+Personal local Chrome extension. Daily allow window defaults to 12:00–19:00; end time editable to 20:00. Targets WeRead, YouTube, Xiaohongshu and Twitter/X.
+All targets share a fixed 30-minute daily quota, local to this Chrome profile, reset at local midnight. Count only focused foreground target tabs, using persisted one-second reservations shared across tabs. Background playback and embedded targets do not accrue foreground usage. No Apple Screen Time integration, telemetry, account, server, or cross-device sync. Only target host access. Self-control tool, not tamper-proof parental control. Browser scheduling can delay enforcement; real Chrome acceptance remains pending. Do not install during review.
