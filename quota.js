@@ -1,6 +1,6 @@
 // One shared, persisted reservation per second; no URLs or browsing history.
 (() => {
- const LIMIT=30*60*1000, SLICE=1000;
+ const LIMIT=15*60*1000, SLICE=1000;
  const day=(now=Date.now())=>{const d=new Date(now);return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;};
  function normalize(raw,now=Date.now()) {
   if(raw===undefined||raw?.day!==day(now))return {day:day(now),used:0,until:0};

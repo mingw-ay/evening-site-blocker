@@ -109,9 +109,9 @@ test('existing target iframe pauses media and navigates itself on cutoff and wak
  assert.equal(redirected,5);assert.equal(paused,5);
 });
 
-test('quota reserves at most 30 minutes and shares each second across tabs',()=>{
+test('quota reserves at most 15 minutes and shares each second across tabs',()=>{
  let now=new Date(2026,9,22,12).getTime(),q=Q.normalize(undefined,now);
- for(let i=0;i<1800;i++){
+ for(let i=0;i<900;i++){
   q=Q.reserve(q,now);assert.equal(Q.reserve(q,now),q);assert.ok(Q.available(q,now));now+=1000;
  }
  assert.equal(q.used,Q.LIMIT);assert.equal(Q.available(q,now),false);assert.equal(Q.reserve(q,now),q);
@@ -211,4 +211,9 @@ test('watchdog revalidates focus after querying the candidate page',async()=>{
  const h=harness({},true);await h.settle();usageStore(h,{day:Q.day(),used:1000,until:Date.now()-1000});
  let calls=0;h.chrome.windows.getLastFocused=async()=>({id:1,focused:++calls===1});
  await h.sync(true);assert.equal(h.redirects.length,0);
+});
+
+test('15-minute policy retains same-day usage and clamps old exhausted quota',()=>{
+ const now=new Date(2026,9,28,16).getTime();assert.equal(Q.LIMIT,900000);
+ for(const used of [0,600000,899999,900000,1200000,1800000]){const q=Q.normalize({day:Q.day(now),used,until:0},now);assert.equal(q.used,Math.min(used,Q.LIMIT));assert.equal(Q.available(q,now),used<Q.LIMIT);}
 });

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "晚间留白",
-  "version": "1.1.0",
-  "description": "四个网站每天共用30分钟，仅在指定时段开放。默认12:00–19:00，本地计时。",
+  "version": "1.1.1",
+  "description": "四个网站每天共用15分钟，仅在指定时段开放。默认15:30–19:00，本地计时。",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
