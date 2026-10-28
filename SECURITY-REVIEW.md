@@ -30,3 +30,7 @@ Final review turn: `01a16286-341f-7ee3-b388-8013a626becc`. Reviewer independentl
 
 ## Post-review installation
 On 2026-10-22 the user explicitly approved installation and testing. Version 1.1.0 is now loaded in Chrome; core schedule/quota smoke tests passed and test data was reset. See CHROME-ACCEPTANCE.md for exact scope and remaining extended tests. Earlier no-installation statements describe the review stage.
+
+## 1.1.1 独立安全审查 — 2026-10-28
+
+独立只读agent检查全部源码及本次差异，独立运行44项测试和diff检查均通过。未发现本次变更引入的P0/P1/P2或安装阻塞问题；域名、权限、消息来源检查不变，无新增上传、远程代码或依赖。新额度保留同日用量，超额旧记录按耗尽处理。安装门槛：手动保存并重开验证15:30–19:00，目标页重新加载新版内容脚本。文档旧状态已在实测后更新。

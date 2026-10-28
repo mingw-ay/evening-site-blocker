@@ -34,3 +34,15 @@ Two complete Quit Google Chrome → relaunch cycles were performed through Compu
 | Final cleanup | Closed the test target tab. Saved 12:00–19:00 through the settings controls; UI confirmed saved/applied, access allowed and 30 minutes remaining. No target pages remained running; original tabs were preserved. |
 
 Real sleep/wake was explicitly deferred by the user. These checks do not establish sleep/wake behavior, an actual time-boundary crossing during downtime, or full 30-minute endurance. No implementation changes were needed.
+
+## 1.1.1 更新验收 — 2026-10-28
+
+独立安全审查通过后，在原Luke配置重载扩展，管理页确认1.1.1已启用。
+
+- 设置页保存15:30–19:00，刷新后仍为该时段，每日总额度15分钟。
+- 时段外分别导航X、小红书、微信读书、m.youtube.com，均落到显示15:30–19:00的本地休息页。
+- 通过DevTools Application → Extension storage临时设置00:00–23:59和当日used=890000、until=0；新开微信读书首页正常加载，随后自动跳到“今天的15分钟已用完”。存储最终used恰为900000ms；再访问X仍被共享额度拦截。
+- 关闭目标测试页，恢复测试前原始usage记录及正式15:30–19:00；刷新设置确认今日剩余15/15分钟，关闭DevTools。未清除用户原有使用记录。
+- 非目标example.com测试未取得明确加载结果，不计作通过；相关域名隔离自动测试通过。
+
+这是加速至最后10秒的真实计时/耗尽验证，并非连续15分钟耐久测试。未重做完整Chrome重启、实际15:30/19:00及午夜跨界、休眠、PiP/iframe延伸验收。测试只操作本地扩展存储和页面，无Console脚本。
