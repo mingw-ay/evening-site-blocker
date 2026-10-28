@@ -4,6 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const S=require('./schedule.js');
 const Q=require('./quota.js');
+const Snooze=require('./snooze.js');
 const manifest=require('./manifest.json');
 const event=()=>({listeners:[],addListener(fn){this.listeners.push(fn);}});
 const flush=async()=>{for(let i=0;i<40;i++)await Promise.resolve();};
@@ -19,7 +20,7 @@ function harness(failures={},initialOpen=false){
   tabs:{get:async id=>({id}),query:options=>step('tabs.query',options?.active?[]:[{id:1,url:'https://youtube.com/watch?v=abc'},{id:2,url:'https://example.com/'},{id:3,url:'https://t.co/abc'}]),update:async(id,args)=>{await step('tabs.update');redirects.push({id,...args});}},
   runtime:{id:'test',getURL:p=>'chrome-extension://test/'+p,onInstalled:event(),onStartup:event(),onMessage:event()}
  };
- const context=vm.createContext({console:{error(){}},Schedule:{...S,allowed:()=>open},Quota:Q,importScripts(){},chrome,
+ const context=vm.createContext({console:{error(){}},Schedule:{...S,allowed:()=>open},Snooze,Quota:Q,importScripts(){},chrome,
   setTimeout(fn,ms){const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);}});
  vm.runInContext(fs.readFileSync('./background.js','utf8'),context);
  return {context,chrome,calls,rules,redirects,alarms,timers,setOpen:v=>{open=v;},settle:async()=>{await vm.runInContext('inFlight',context);await flush();},
@@ -102,7 +103,8 @@ test('embedded rest page performs zero Chrome API calls and creates no timers',(
 });
 test('existing target iframe pauses media and navigates itself on cutoff and wake events',async()=>{
  let open=true,paused=0,redirected=0,interval;const events={};const changed=event();
- const context=vm.createContext({Quota:Q,Schedule:{...S,allowed:()=>open},window:{top:{},addEventListener:(n,f)=>events[n]=f},document:{querySelectorAll:()=>[{pause(){paused++;}}],addEventListener:(n,f)=>events[n]=f},location:{replace:url=>{assert.equal(url,'chrome-extension://test/blocked.html');redirected++;}},setInterval:f=>interval=f,chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p},storage:{local:{get:async()=>({schedule:S.defaults})},onChanged:changed}}});
+ const context=vm.createContext({Snooze,Quota:Q,Schedule:{...S,allowed:()=>open},window:{top:{},addEventListener:(n,f)=>events[n]=f},document:{querySelectorAll:()=>[{pause(){paused++;}}],addEventListener:(n,f)=>events[n]=f},location:{replace:url=>{assert.equal(url,'chrome-extension://test/blocked.html');redirected++;}},setInterval:f=>interval=f,chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p},storage:{local:{get:async()=>({schedule:S.defaults})},onChanged:changed}}});
+ vm.runInContext(fs.readFileSync('./snooze.js','utf8'),context);
  vm.runInContext(fs.readFileSync('./content.js','utf8'),context);await flush();assert.equal(redirected,0);
  open=false;interval();assert.equal(redirected,1);assert.equal(paused,1);
  for(const name of ['pageshow','focus','visibilitychange','play']){events[name]();}
@@ -166,16 +168,17 @@ test('timer jitter does not drop alternating seconds or charge sleep gaps',()=>{
  const before=q.used;q=Q.reserve(q,start+3600000);assert.equal(q.used-before,1000);
 });
 
-function contentHarness({frame=false,usage,hang=false,hangRead=false}={}){
+function contentHarness({frame=false,usage,snooze,open=true,hang=false,hangRead=false}={}){
  let now=new Date(2026,9,22,12).getTime(),redirected=0,paused=0;const timers=new Map(),events={},changed=event();
  const window={addEventListener:(n,f)=>events[n]=f};window.top=frame?{}:window;
  class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
- const context=vm.createContext({Date:Clock,Quota:Q,Schedule:{...S,allowed:()=>true},window,
+ const context=vm.createContext({Date:Clock,Snooze,Quota:Q,Schedule:{...S,allowed:()=>open},window,
   document:{visibilityState:'visible',hasFocus:()=>true,querySelectorAll:()=>[{pause(){paused++;}}],addEventListener:(n,f)=>events[n]=f},
   location:{replace(){redirected++;}},setInterval:(f,ms)=>timers.set(ms,f),
-  chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p,sendMessage:()=>hang?new Promise(()=>{}):Promise.resolve({ok:true,open:true,until:now+1000})},storage:{local:{get:()=>hangRead?new Promise(()=>{}):Promise.resolve({schedule:S.defaults,usage})},onChanged:changed}}});
+  chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p,sendMessage:()=>hang?new Promise(()=>{}):Promise.resolve({ok:true,open:true,until:now+1000})},storage:{local:{get:()=>hangRead?new Promise(()=>{}):Promise.resolve({schedule:S.defaults,usage,snooze})},onChanged:changed}}});
  // Use the same deterministic clock inside the quota module.
  vm.runInContext(fs.readFileSync('./quota.js','utf8'),context);
+ vm.runInContext(fs.readFileSync('./snooze.js','utf8'),context);
  vm.runInContext(fs.readFileSync('./content.js','utf8'),context);
  return {timers,changed,events,setNow:v=>{now=v;},advance:ms=>{now+=ms;},get now(){return now;},get redirected(){return redirected;},get paused(){return paused;}};
 }
@@ -216,4 +219,69 @@ test('watchdog revalidates focus after querying the candidate page',async()=>{
 test('15-minute policy retains same-day usage and clamps old exhausted quota',()=>{
  const now=new Date(2026,9,28,16).getTime();assert.equal(Q.LIMIT,900000);
  for(const used of [0,600000,899999,900000,1200000,1800000]){const q=Q.normalize({day:Q.day(now),used,until:0},now);assert.equal(q.used,Math.min(used,Q.LIMIT));assert.equal(Q.available(q,now),used<Q.LIMIT);}
+});
+
+function extensionStore(h,{snooze,used=Q.LIMIT,focused=true}={}){
+ const data={schedule:S.defaults,usage:{day:Q.day(),used,until:0},snooze};
+ h.chrome.storage.local.get=async()=>({...data});
+ h.chrome.storage.local.set=async values=>{Object.assign(data,values);};
+ h.chrome.windows.getLastFocused=async()=>({id:1,focused});
+ const query=h.chrome.tabs.query;
+ h.chrome.tabs.query=async options=>options?.active?[{id:5,url:restSender.url}]:query(options);
+ return data;
+}
+async function extend(h,minutes=1,sender=restSender){
+ let response;const accepted=h.chrome.runtime.onMessage.listeners[2]({type:'snooze',minutes},sender,r=>response=r);
+ await vm.runInContext('quotaQueue',h.context);await h.settle();await flush();return {accepted,response};
+}
+test('both extension choices override schedule and exhausted quota, preserve usage and set expiry alarm',async()=>{
+ for(const minutes of [1,15]){
+  const h=harness();await h.settle();const data=extensionStore(h);const before=Date.now();
+  const {response}=await extend(h,minutes);assert.equal(response.ok,true);assert.equal(response.open,true);
+  assert.ok(data.snooze.startedAt>=before);assert.equal(data.snooze.until-data.snooze.startedAt,minutes*60000);
+  assert.equal(data.usage.used,Q.LIMIT);assert.equal(h.rules.at(-1).addRules.length,0);
+  assert.ok(h.alarms.get('boundary').when<=data.snooze.until);
+ }
+});
+test('active extension survives worker reconstruction, then expiry blocks even in normal hours and allows renewal',async()=>{
+ const grant=Snooze.grant(1),h=harness({},true);await h.settle();const data=extensionStore(h,{snooze:grant,used:0});
+ let result=await h.sync(true);assert.equal(result.open,true);assert.equal(result.snoozeUntil,grant.until);
+ data.snooze={startedAt:Date.now()-61000,until:Date.now()-1000};
+ result=await h.sync(true);assert.equal(result.open,false);assert.equal(result.reminder,true);assert.equal(h.rules.at(-1).addRules.length,2);
+ assert.equal((await extend(h,15)).response.open,true);assert.equal(data.usage.used,0);
+});
+test('duplicate clicks do not accumulate or replace a running extension',async()=>{
+ const h=harness();await h.settle();const data=extensionStore(h);
+ const [a,b]=await Promise.all([extend(h,1),extend(h,15)]);
+ assert.equal(a.response.ok,true);assert.equal(b.response.ok,true);assert.equal(data.snooze.until-data.snooze.startedAt,60000);
+});
+test('extension rejects invalid durations and untrusted, embedded, popup or inactive senders',async()=>{
+ const h=harness();await h.settle();const data=extensionStore(h);
+ for(const value of [0,-1,2,16,NaN,Infinity,'15',null])assert.equal((await extend(h,value)).accepted,false);
+ for(const sender of [{...restSender,id:'other'},{...restSender,frameId:1},{...restSender,origin:undefined},popupSender,tickSender])assert.equal((await extend(h,1,sender)).accepted,false);
+ h.chrome.windows.getLastFocused=async()=>({id:1,focused:false});assert.equal((await extend(h)).response.ok,false);
+ h.chrome.windows.getLastFocused=async()=>({id:1,focused:true});h.chrome.tabs.query=async()=>[{id:5,url:'https://evil.example/'}];assert.equal((await extend(h)).response.ok,false);
+ assert.equal(data.snooze,undefined);
+});
+test('extension storage and rule failures never claim successful access and can recover',async()=>{
+ const h=harness();await h.settle();const data=extensionStore(h);
+ const save=h.chrome.storage.local.set;h.chrome.storage.local.set=async()=>{throw Error('storage');};
+ assert.equal((await extend(h)).response.ok,false);assert.equal(data.snooze,undefined);
+ h.chrome.storage.local.set=save;const rules=h.chrome.declarativeNetRequest.updateDynamicRules;
+ h.chrome.declarativeNetRequest.updateDynamicRules=async()=>{throw Error('rules');};assert.equal((await extend(h)).response.ok,false);
+ h.chrome.declarativeNetRequest.updateDynamicRules=rules;assert.equal((await extend(h)).response.open,true);
+});
+test('temporary access heartbeat neither consumes nor resets daily quota',async()=>{
+ const h=harness();await h.settle();const data=extensionStore(h,{snooze:Snooze.grant(15),used:600000});
+ h.chrome.tabs.query=async()=>[{id:1,url:tickSender.url}];
+ const result=await tick(h);assert.equal(result.result.open,true);assert.equal(result.result.until,data.snooze.until);assert.equal(data.usage.used,600000);
+});
+
+test('foreground and iframe permit temporary access outside schedule, then independently stop at expiry',async()=>{
+ for(const frame of [false,true]){
+  const now=new Date(2026,9,22,12).getTime();
+  const h=contentHarness({frame,open:false,snooze:Snooze.grant(1,now),usage:{day:Q.day(now),used:Q.LIMIT,until:0}});
+  await flush();assert.equal(h.redirected,0);h.advance(59999);h.timers.get(100)();assert.equal(h.redirected,0);
+  h.advance(1);h.timers.get(100)();assert.ok(h.redirected>0);assert.ok(h.paused>0);
+ }
 });

@@ -1,4 +1,4 @@
-importScripts('schedule.js', 'quota.js');
+importScripts('schedule.js', 'quota.js', 'snooze.js');
 
 // A public rest page may be opened many times. Share work and rate-limit its
 // messages; trusted schedule/lifecycle events bypass the completed-result cache.
@@ -55,10 +55,12 @@ async function reconcile() {
   let s = Schedule.defaults;
   let open = false;
   let quota;
+  let extension=Snooze.state(undefined);
   await attempt('settings', async () => {
     s = Schedule.normalize((await chrome.storage.local.get('schedule')).schedule);
     quota = Quota.normalize((await chrome.storage.local.get('usage')).usage);
-    open = Schedule.allowed(s) && Quota.available(quota);
+    extension = Snooze.state((await chrome.storage.local.get('snooze')).snooze);
+    open = extension.active || (!extension.pending && Schedule.allowed(s) && Quota.available(quota));
   });
   // If storage fails, fail closed until a retry can read the actual setting.
   const rules = open ? [] : [
@@ -71,13 +73,13 @@ async function reconcile() {
   // existing-tab enforcement. Content scripts handle matching embedded frames.
   await Promise.all([
     attempt('rules', () => chrome.declarativeNetRequest.updateDynamicRules({removeRuleIds: [1, 2], addRules: rules})),
-    attempt('boundary', () => chrome.alarms.create('boundary', {when: Schedule.next(s)})),
+    attempt('boundary', () => chrome.alarms.create('boundary', {when: extension.active ? Math.min(extension.until, Schedule.next(s)) : Schedule.next(s)})),
     attempt('tabs', async () => {
       if (!open) {
         await redirectTabs(await chrome.tabs.query({url:Schedule.patterns}));
         return;
       }
-      if(quota.until>Date.now())return;
+      if(extension.active||quota.until>Date.now())return;
       const candidate=await chrome.windows.getLastFocused();
       if(!candidate.focused)return;
       const candidates=await chrome.tabs.query({active:true,windowId:candidate.id,url:Schedule.patterns});
@@ -86,7 +88,7 @@ async function reconcile() {
       // queue as grants, and keep final enforcement in that critical section.
       await withQuota(async()=>{
         const latest=Quota.normalize((await chrome.storage.local.get('usage')).usage);
-        if(latest.until>Date.now())return;
+        if(Snooze.state((await chrome.storage.local.get('snooze')).snooze).active||latest.until>Date.now())return;
         const win=await chrome.windows.getLastFocused();
         if(!win.focused||win.id!==candidate.id)return;
         const tabs=await chrome.tabs.query({active:true,windowId:win.id,url:Schedule.patterns});
@@ -105,7 +107,7 @@ async function reconcile() {
   if (retryTimer !== null) clearTimeout(retryTimer);
   retryTimer = null;
   retryAttempt = 0;
-  return {ok: true, open, remaining: Math.max(0, Quota.LIMIT - quota.used)};
+  return {ok: true, open, snoozeUntil: extension.active?extension.until:0, reminder: extension.pending, remaining: Math.max(0, Quota.LIMIT - quota.used)};
 }
 
 function sync(force = false) {
@@ -147,7 +149,7 @@ chrome.runtime.onInstalled.addListener(() => void sync(true));
 chrome.runtime.onStartup.addListener(() => void sync(true));
 chrome.alarms.onAlarm.addListener(() => void sync(true));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.schedule) void sync(true);
+  if (area === 'local' && (changes.schedule || changes.snooze)) void sync(true);
 });
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type !== 'sync' || !trustedPage(sender)) return false;
@@ -163,16 +165,31 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
  withQuota(async()=>{
   const s=Schedule.normalize((await chrome.storage.local.get('schedule')).schedule);
   let q=Quota.normalize((await chrome.storage.local.get('usage')).usage);
+  const extension=Snooze.state((await chrome.storage.local.get('snooze')).snooze);
   const win=await chrome.windows.getLastFocused();
   const [tab]=await chrome.tabs.query({active:true,windowId:win.id});
   const active=win.focused&&tab?.id===sender.tab.id&&Schedule.target(tab.url);
-  if(active&&Schedule.allowed(s)){
+  if(active&&!extension.active&&!extension.pending&&Schedule.allowed(s)){
    const next=Quota.reserve(q);
    if(next!==q){await chrome.storage.local.set({usage:next});q=next;}
   }
-  const open=Schedule.allowed(s)&&Quota.available(q);
-  reply({ok:true,open,until:active?q.until:0});
+  const open=extension.active||(!extension.pending&&Schedule.allowed(s)&&Quota.available(q));
+  reply({ok:true,open,until:extension.active?extension.until:(active?q.until:0)});
   if(!open)void sync(true);
  }).catch(()=>{reply({ok:false,open:false});void sync(true);});
+ return true;
+});
+
+// Only the visible, top-level extension reminder can grant extra time.
+chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
+ if(msg?.type!=='snooze'||!trustedPage(sender)||!sender.tab||sender.url!==chrome.runtime.getURL('blocked.html')||(msg.minutes!==1&&msg.minutes!==15))return false;
+ withQuota(async()=>{
+  const win=await chrome.windows.getLastFocused();
+  const [tab]=await chrome.tabs.query({active:true,windowId:win.id});
+  if(!win.focused||tab?.id!==sender.tab.id||tab.url!==sender.url)throw Error('Reminder is not foreground');
+  const prior=Snooze.state((await chrome.storage.local.get('snooze')).snooze);
+  // Double clicks and concurrent requests do not stack extensions.
+  if(!prior.active)await chrome.storage.local.set({snooze:Snooze.grant(msg.minutes)});
+ }).then(()=>sync(true)).then(reply).catch(()=>reply({ok:false,error:'未能延长时间，请重试。'}));
  return true;
 });

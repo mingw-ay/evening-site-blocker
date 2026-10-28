@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "晚间留白",
-  "version": "1.1.1",
-  "description": "四个网站每天共用15分钟，仅在指定时段开放。默认15:30–19:00，本地计时。",
+  "version": "1.2.0",
+  "description": "四站每日共享15分钟，默认15:30–19:00开放；可临时继续1或15分钟，到期再次提醒。本地计时。",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -42,6 +42,7 @@
       "js": [
         "schedule.js",
         "quota.js",
+        "snooze.js",
         "content.js"
       ],
       "run_at": "document_start",
