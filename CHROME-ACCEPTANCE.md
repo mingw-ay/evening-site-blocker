@@ -64,4 +64,4 @@ Real sleep/wake was explicitly deferred by the user. These checks do not establi
 
 ## 2026-11-05 · 1.2.1 Instagram
 
-Luke 已重新加载 1.2.1，扩展页显示启用。新标签访问 https://www.instagram.com/ 实际跳转本地 blocked.html，页面显示五站及原有 15:30–19:00。保留既有用量和临时继续状态，未点击延长按钮。58 项自动测试通过，独立审查及有界收尾无未解决问题。其余 profiles 的安装另行核实。
+Luke 已重新加载 1.2.1，扩展页显示启用。新标签访问 https://www.instagram.com/ 实际跳转本地 blocked.html，页面显示五站及原有 15:30–19:00。保留既有用量和临时继续状态，未点击延长按钮。58 项自动测试通过，独立审查及有界收尾无未解决问题。本人确认后，Jerry、Marcus、Will 均从同一源码目录加载 1.2.1，扩展页显示启用；分别新开标签访问 Instagram 均跳转本地 blocked.html，显示五站及正式时段 15:30–19:00。本轮没有点击临时继续按钮，各 profile 用量独立；未重复完整耐久或重启测试。
