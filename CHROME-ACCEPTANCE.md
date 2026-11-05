@@ -61,3 +61,7 @@ Real sleep/wake was explicitly deferred by the user. These checks do not establi
 | 清理 | 关闭目标测试页，恢复原始usage记录，移除本轮生成的snooze测试项；存储只剩原schedule与usage。设置页显示15:30–19:00、15/15分钟；最后打开休息页确认两个按钮可用，DevTools已关闭。 |
 
 57项自动测试通过，覆盖1/15分钟精确边界、跨午夜、重建worker、额度隔离、非可信消息、并发、存储与规则失败、iframe、真实点击门槛和UI重试。未进行完整15分钟耐久、真实休眠、实际午夜跨界或新版本完整浏览器退出重启。本轮没有更改正式时段或用户既有用量。
+
+## 2026-11-05 · 1.2.1 Instagram
+
+Luke 已重新加载 1.2.1，扩展页显示启用。新标签访问 https://www.instagram.com/ 实际跳转本地 blocked.html，页面显示五站及原有 15:30–19:00。保留既有用量和临时继续状态，未点击延长按钮。58 项自动测试通过，独立审查及有界收尾无未解决问题。其余 profiles 的安装另行核实。

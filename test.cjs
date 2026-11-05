@@ -8,3 +8,5 @@ test('next boundary rolls over midnight',()=>{assert.equal(new Date(S.next(S.def
 test('manifest stays scoped',()=>{const m=require('./manifest.json');assert.deepEqual(m.host_permissions,S.patterns);for(const p of ['tabs','history','cookies','webNavigation','nativeMessaging'])assert.ok(!m.permissions.includes(p));assert.ok(!m.host_permissions.includes('<all_urls>'));});
 
 test('next opening preserves the half hour',()=>{const next=new Date(S.next(S.defaults,date('19:00')));assert.equal(next.getHours(),15);assert.equal(next.getMinutes(),30);});
+
+test('Instagram root and subdomains are targeted without matching lookalikes',()=>{for(const u of ['https://instagram.com/','https://www.instagram.com/reels/','https://m.instagram.com/','http://instagram.com/'])assert.ok(S.target(u));for(const u of ['https://notinstagram.com/','https://instagram.com.evil.com/','https://example.com/?url=instagram.com','file:///instagram.com'])assert.equal(S.target(u),false);});

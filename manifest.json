@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "晚间留白",
-  "version": "1.2.0",
-  "description": "四站每日共享15分钟，默认15:30–19:00开放；可临时继续1或15分钟，到期再次提醒。本地计时。",
+  "version": "1.2.1",
+  "description": "五站每日共享15分钟，默认15:30–19:00开放；可临时继续1或15分钟，到期再次提醒。本地计时。",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -17,7 +17,8 @@
     "*://*.x.com/*",
     "*://*.twitter.com/*",
     "*://*.weread.qq.com/*",
-    "*://*.t.co/*"
+    "*://*.t.co/*",
+    "*://*.instagram.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -37,7 +38,8 @@
         "*://*.x.com/*",
         "*://*.twitter.com/*",
         "*://*.weread.qq.com/*",
-        "*://*.t.co/*"
+        "*://*.t.co/*",
+        "*://*.instagram.com/*"
       ],
       "js": [
         "schedule.js",

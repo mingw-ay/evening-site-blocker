@@ -1,6 +1,6 @@
 (function(root) {
  const defaults = Object.freeze({start:'15:30',end:'19:00'});
- const domains = ['youtube.com','youtu.be','xiaohongshu.com','xhslink.com','x.com','twitter.com','weread.qq.com','t.co'];
+ const domains = ['youtube.com','youtu.be','xiaohongshu.com','xhslink.com','x.com','twitter.com','weread.qq.com','t.co','instagram.com'];
  const patterns = domains.map(d => `*://*.${d}/*`);
  function minutes(s) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? Number(s.slice(0,2))*60+Number(s.slice(3)) : NaN; }
  function valid(s) { return !!s && Number.isFinite(minutes(s.start)) && Number.isFinite(minutes(s.end)) && minutes(s.start)<minutes(s.end); }
