@@ -17,7 +17,7 @@ function withQuota(work) {
 }
 async function redirectTabs(tabs) {
   const results=await Promise.allSettled(tabs.filter(tab=>tab.id&&Schedule.target(tab.url)).map(async tab=>{
-    try { await chrome.tabs.update(tab.id,{url:chrome.runtime.getURL('blocked.html')}); }
+    try { await chrome.tabs.update(tab.id,{url:chrome.runtime.getURL('blocked.html')+'#'+tab.url}); }
     catch(error) {
       try { await chrome.tabs.get(tab.id); }
       catch(missing) { if(missing.message===`No tab with id: ${tab.id}.`)return; }
@@ -64,8 +64,8 @@ async function reconcile() {
   });
   // If storage fails, fail closed until a retry can read the actual setting.
   const rules = open ? [] : [
-    {id: 1, priority: 1, action: {type: 'redirect', redirect: {extensionPath: '/blocked.html'}},
-      condition: {requestDomains: Schedule.domains, resourceTypes: ['main_frame']}},
+    {id: 1, priority: 1, action: {type: 'redirect', redirect: {regexSubstitution: chrome.runtime.getURL('blocked.html')+'#\\0'}},
+      condition: {regexFilter: '^https?://.*', requestDomains: Schedule.domains, resourceTypes: ['main_frame']}},
     {id: 2, priority: 1, action: {type: 'block'},
       condition: {requestDomains: Schedule.domains, resourceTypes: ['sub_frame']}}
   ];
@@ -134,11 +134,15 @@ function sync(force = false) {
   return inFlight;
 }
 
+function isReminder(url) {
+  return typeof url === 'string' && url.split('#')[0] === chrome.runtime.getURL('blocked.html');
+}
+
 function trustedPage(sender) {
   if (sender.id !== chrome.runtime.id) return false;
   const popup = chrome.runtime.getURL('popup.html');
   const blocked = chrome.runtime.getURL('blocked.html');
-  if (sender.url !== popup && sender.url !== blocked) return false;
+  if (sender.url !== popup && !isReminder(sender.url)) return false;
   if (sender.origin !== chrome.runtime.getURL('').replace(/\/$/, '')) return false;
   // Popup messages have no tab/frame; options/rest pages in tabs must be top-level.
   if (sender.tab) return sender.frameId === 0;
@@ -182,7 +186,7 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
 
 // Only the visible, top-level extension reminder can grant extra time.
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
- if(msg?.type!=='snooze'||!trustedPage(sender)||!sender.tab||sender.url!==chrome.runtime.getURL('blocked.html')||(msg.minutes!==1&&msg.minutes!==15))return false;
+ if(msg?.type!=='snooze'||!trustedPage(sender)||!sender.tab||!isReminder(sender.url)||(msg.minutes!==1&&msg.minutes!==15))return false;
  withQuota(async()=>{
   const win=await chrome.windows.getLastFocused();
   const [tab]=await chrome.tabs.query({active:true,windowId:win.id});

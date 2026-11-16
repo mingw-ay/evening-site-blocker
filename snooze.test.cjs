@@ -16,16 +16,17 @@ test('invalid and future grants fail closed while absent state preserves normal 
 });
 const fs=require('node:fs'),vm=require('node:vm');
 const flush=async()=>{for(let i=0;i<100;i++)await Promise.resolve();};
-function reminderPage(){
+function reminderPage(hash=""){
+ const navigations=[];
  const nodes=new Map(),messages=[];let refresh;let result={ok:true,open:false,remaining:0},fail=false;
  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:false,disabled:false,textContent:'',handlers:{},addEventListener(name,fn){this.handlers[name]=fn;}});return nodes.get(id);};
- const window={addEventListener(){}};window.top=window;
+ const window={location:{hash,replace:url=>navigations.push(url)},addEventListener(){}};window.top=window;
  const context=vm.createContext({Date,window,Schedule:require('./schedule.js'),setInterval(fn){refresh=fn;},document:{querySelector:node},chrome:{
   storage:{local:{get:async()=>({schedule:{start:'15:30',end:'19:00'}})},onChanged:{addListener(){}}},
   runtime:{sendMessage:async msg=>{messages.push(msg);if(msg.type==='snooze'){if(fail)throw Error();result={ok:true,open:true,remaining:0,snoozeUntil:Date.now()+msg.minutes*60000};}return result;}}
  }});
  vm.runInContext(fs.readFileSync('./blocked.js','utf8'),context);
- return {node,messages,setResult:r=>result=r,setFail:v=>fail=v,update:()=>refresh()};
+ return {node,messages,navigations,setResult:r=>result=r,setFail:v=>fail=v,update:()=>refresh()};
 }
 test('reminder exposes both choices; only a real click requests the exact selected duration',async()=>{
  for(const [id,minutes] of [['#oneMinute',1],['#fifteenMinutes',15]]){
@@ -47,4 +48,19 @@ test('expiry re-exposes both extension choices without stale success text',async
  assert.equal(h.node('#oneMinute').disabled,false);assert.equal(h.node('#fifteenMinutes').disabled,false);
  assert.equal(h.node('#heading').textContent,'延长时间到了');assert.equal(h.node('#message').textContent,'');
  h.node('#fifteenMinutes').handlers.click({isTrusted:true});await flush();assert.equal(h.node('#sites').hidden,false);
+});
+
+test('both durations return to the exact original page only after successful release',async()=>{
+ const target='https://x.com/user/status/123?q=a%26b&next=%2Fhome#part';
+ for(const button of ['#oneMinute','#fifteenMinutes']){
+  const h=reminderPage('#'+target);await flush();assert.deepEqual(h.navigations,[]);
+  h.setFail(true);h.node(button).handlers.click({isTrusted:true});await flush();assert.deepEqual(h.navigations,[]);
+  h.setFail(false);h.node(button).handlers.click({isTrusted:true});await flush();assert.deepEqual(h.navigations,[target]);
+ }
+});
+test('missing, malformed and non-target return URLs retain the safe site picker',async()=>{
+ for(const hash of ['', '#javascript:alert(1)', '#https://x.com.evil.test/', '#https://example.com/', '#garbage']){
+  const h=reminderPage(hash);await flush();h.node('#fifteenMinutes').handlers.click({isTrusted:true});await flush();
+  assert.deepEqual(h.navigations,[]);assert.equal(h.node('#sites').hidden,false);
+ }
 });

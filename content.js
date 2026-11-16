@@ -12,7 +12,7 @@
   const exhausted=!Quota.available(Quota.normalize(usage));
   if((!ready&&Date.now()>=readDeadline)||(ready&&(readFailed||(!extension.active&&(extension.pending||!Schedule.allowed(schedule)||exhausted||!quotaOpen||(active&&Date.now()>=until)))))){
    document.querySelectorAll('video,audio').forEach(media=>media.pause());
-   location.replace(chrome.runtime.getURL('blocked.html'));
+   location.replace(chrome.runtime.getURL('blocked.html')+'#'+location.href);
   }
  }
  function tick(){

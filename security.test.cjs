@@ -103,7 +103,7 @@ test('embedded rest page performs zero Chrome API calls and creates no timers',(
 });
 test('existing target iframe pauses media and navigates itself on cutoff and wake events',async()=>{
  let open=true,paused=0,redirected=0,interval;const events={};const changed=event();
- const context=vm.createContext({Snooze,Quota:Q,Schedule:{...S,allowed:()=>open},window:{top:{},addEventListener:(n,f)=>events[n]=f},document:{querySelectorAll:()=>[{pause(){paused++;}}],addEventListener:(n,f)=>events[n]=f},location:{replace:url=>{assert.equal(url,'chrome-extension://test/blocked.html');redirected++;}},setInterval:f=>interval=f,chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p},storage:{local:{get:async()=>({schedule:S.defaults})},onChanged:changed}}});
+ const context=vm.createContext({Snooze,Quota:Q,Schedule:{...S,allowed:()=>open},window:{top:{},addEventListener:(n,f)=>events[n]=f},document:{querySelectorAll:()=>[{pause(){paused++;}}],addEventListener:(n,f)=>events[n]=f},location:{href:'https://x.com/user/status/123?q=a%26b#part',replace:url=>{assert.equal(url,'chrome-extension://test/blocked.html#https://x.com/user/status/123?q=a%26b#part');redirected++;}},setInterval:f=>interval=f,chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p},storage:{local:{get:async()=>({schedule:S.defaults})},onChanged:changed}}});
  vm.runInContext(fs.readFileSync('./snooze.js','utf8'),context);
  vm.runInContext(fs.readFileSync('./content.js','utf8'),context);await flush();assert.equal(redirected,0);
  open=false;interval();assert.equal(redirected,1);assert.equal(paused,1);
@@ -284,4 +284,14 @@ test('foreground and iframe permit temporary access outside schedule, then indep
   await flush();assert.equal(h.redirected,0);h.advance(59999);h.timers.get(100)();assert.equal(h.redirected,0);
   h.advance(1);h.timers.get(100)();assert.ok(h.redirected>0);assert.ok(h.paused>0);
  }
+});
+
+test('redirects preserve each target and fragment senders remain authenticated',async()=>{
+ const h=harness();await h.settle();
+ assert.equal(h.redirects[0].url,'chrome-extension://test/blocked.html#https://youtube.com/watch?v=abc');
+ const rule=h.rules[0].addRules[0];
+ assert.equal(rule.action.redirect.regexSubstitution,'chrome-extension://test/blocked.html#\\0');
+ assert.ok(new RegExp(rule.condition.regexFilter).test('https://x.com/user/status/123?q=a%26b'));
+ assert.equal((await h.message({...restSender,url:restSender.url+'#https://x.com/user/status/123'})).reply.ok,true);
+ assert.equal((await h.message({...restSender,url:restSender.url+'?bad#https://x.com/'})).accepted,false);
 });

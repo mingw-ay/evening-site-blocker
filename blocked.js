@@ -34,6 +34,9 @@ async function extend(event,minutes){
   const result=await chrome.runtime.sendMessage({type:'snooze',minutes});
   if(!result?.ok||!result.snoozeUntil)throw Error();
   message.textContent='';
+  // Keep the URL opaque: decoding would corrupt escaped path/query characters.
+  const target=window.location?.hash.slice(1);
+  if(result.open&&Schedule.target(target))window.location.replace(target);
  }catch{message.textContent='未能确认临时放行，请重试或重新加载页面。';}
  finally{saving=false;one.disabled=fifteen.disabled=false;await update();}
 }
